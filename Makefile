@@ -5,7 +5,7 @@ MODEL ?= custom_cnn
 HF_MODEL_REPO ?= yesm1f/brain-tumor-resnet18
 HF_SPACE_ID ?= yesm1f/brain-tumor-mri-classifier
 
-.PHONY: help install install-dev data validate test lint format train tune baseline evaluate api demo docker push-model space deploy-space clean
+.PHONY: help install install-dev data validate test lint format train tune baseline evaluate api demo docker onnx push-model space deploy-space clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -57,6 +57,9 @@ docker: ## Build the inference Docker image
 
 push-model: ## Version models/best.pt + model card on the Hub (needs HF_TOKEN)
 	$(PYTHON) scripts/push_model_to_hub.py --repo-id $(HF_MODEL_REPO)
+
+onnx: ## Export models/best.pt to models/model.onnx (browser demo; push-model does it too)
+	$(PYTHON) -m brain_tumor.export --checkpoint models/best.pt --output models/model.onnx
 
 space: ## Assemble the Hugging Face Space in build/space
 	bash scripts/build_space.sh

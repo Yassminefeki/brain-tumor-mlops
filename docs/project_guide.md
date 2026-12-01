@@ -65,7 +65,7 @@ brain-tumor-mlops/
 ├── api/main.py            FastAPI service    api/gradio_app.py  Gradio demo
 ├── notebooks/             01 EDA · 02 Colab runner (template) · 03 results analysis
 │                          runs/ = executed Colab run with all training logs
-├── tests/                 58 pytest tests on synthetic data (no download, no network)
+├── tests/                 69 pytest tests on synthetic data (no download, no network)
 ├── reports/               data_validation.json, baseline.json, comparison.csv/.md, figures/
 ├── configs/best_params/   Optuna results (custom_cnn.yaml)
 ├── docs/                  architecture, data pipeline, models, training, experiments,
@@ -364,7 +364,9 @@ model is registered as `brain-tumor-classifier`. Backend: DagsHub server, or a l
 SQLite file `mlflow.db` (what we used; 34 runs). View: `mlflow ui --backend-store-uri sqlite:///mlflow.db`.
 
 ### 13.4 Code quality and CI
-- **58 tests** (pytest; 19 of them for the Hugging Face deployment, with the Hub mocked) on a **synthetic dataset** written in the exact `.mat` format (blobs
+- **69 tests** (pytest; 30 of them for the Hugging Face deployment: ONNX export, browser
+  preprocessing compared with Python through Node.js, scripts with the Hub mocked) on a
+  **synthetic dataset** written in the exact `.mat` format (blobs
   whose position depends on the class): config parsing and overrides; data (orientation of
   the `.mat` files, patient-id decoding, normalisation, metadata, **no patient leakage in the
   split**, the image-level split does leak, folds, a patient with two labels is rejected,
@@ -411,13 +413,19 @@ pituitary) → probability bars + Grad-CAM. ~40 s to start (Gradio import + mode
 
 ### 14.3 Public demo on Hugging Face (continuous deployment)
 
-- **Model repo** `yesm1f/brain-tumor-resnet18`: `best.pt` + generated model card + manifest
-  (run, metrics, Git commit); `make push-model`; each upload is a Hub commit (versioned).
-- **Space** `yesm1f/brain-tumor-mri-classifier`: the same Gradio app; `space/app.py` downloads
-  the model from the Hub at start-up (`MODEL_REVISION` pins a version).
-- **Chain:** push to `main` → `CI` → if it succeeds, `deploy-space` → assemble with
-  `build_space.sh` → upload (commit message has the Git SHA) → smoke test (wait until
-  RUNNING, classify one example, check 3 classes and probabilities summing to 1).
+- **Model repo** `yesm1f/brain-tumor-resnet18`: `best.pt`, its ONNX export (`model.onnx` +
+  `model.json`), generated model card, manifest (run, metrics, Git commit); `make push-model`;
+  each upload is a Hub commit (versioned).
+- **Space** `yesm1f/brain-tumor-mri-classifier`: a **static** page (HTML + JavaScript), free,
+  because Hugging Face requires PRO for Gradio/Docker Spaces. The model runs in the visitor's
+  browser with ONNX Runtime Web; `space/preprocess.js` copies the Python preprocessing (tests
+  require identical pixels), and Grad-CAM is computed inside the ONNX graph (exact for ResNet:
+  the class score is linear in the pooled activations). `config.json` names the model repo and
+  revision (`MODEL_REVISION` pins a version).
+- **Chain:** push to `main` → `CI` → if it succeeds, `deploy-space` → model on the Hub? →
+  assemble with `build_space.sh` → upload (commit message has the Git SHA) → smoke test (new
+  commit served, page + config, deployed model on one example through the page's
+  preprocessing: 3 classes, probabilities summing to 1).
 - **Rollback:** model → `gh workflow run deploy-space -f model_revision=<hub sha>`;
   code → `gh workflow run deploy-space -f ref=<git sha>` or `git revert` on `main`.
 
@@ -434,7 +442,7 @@ Optuna), runs as a non-root user, health check on `/health`, model mounted as a 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 make install-dev                 # package, dev tools, API/demo deps, git hooks
-make test                        # 58 tests, synthetic data
+make test                        # 69 tests, synthetic data
 dvc repro                        # data: download → validate (~10 min on a laptop)
 make baseline                    # majority-class reference
 # training: on Colab (notebooks/02_colab_runner.ipynb, T4 GPU), or with a GPU:
@@ -523,7 +531,13 @@ re-runs changed stages.
 **How is the model deployed?** Continuous deployment: after CI passes on `main`, a
 GitHub Actions job rebuilds the Hugging Face Space from that commit and smoke-tests it; the
 model itself is versioned on the Hugging Face Hub, so code and model can be rolled back
-separately.
+separately. The Space is static (free): the ONNX export runs in the visitor's browser.
+
+**How do you know the browser gives the same result as Python?** The tests run
+`space/preprocess.js` with Node.js and require the same pixels as `preprocess_image` on the
+example slices and on 7 image shapes (every OpenCV resize path), the same Grad-CAM heat map,
+colours and grey conversion; the ONNX export is checked against the PyTorch `Predictor` and
+`GradCAM` (probabilities within 1e-6 on the real model).
 
 **What does MLflow bring?** Every run's parameters, metrics, artifacts, git commit and
 data version in one searchable place; comparison across 34 runs; model registry.

@@ -32,9 +32,13 @@ jobs:
           cache: pip
       - name: Install CPU PyTorch
         run: pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision
+      # The Space tests run the browser preprocessing (space/preprocess.js) with Node.js.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: Install project
-        # requirements-api.txt: FastAPI + the pinned Gradio (the Space tests import the demo)
-        run: pip install -e . -r requirements-api.txt pytest httpx
+        # requirements-api.txt: FastAPI (API tests); onnx + onnxruntime: ONNX export tests
+        run: pip install -e . -r requirements-api.txt pytest httpx onnx onnxruntime
       - name: Unit tests (synthetic data, includes a tiny training run)
         run: pytest -v
         env:

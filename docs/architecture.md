@@ -21,8 +21,8 @@ flowchart TB
     end
     subgraph P3["3 · Serving and deployment"]
         direction LR
-        L[FastAPI + Docker] --- M[Gradio demo]
-        H1[(HF Hub model repo<br/>best.pt · card · manifest)] --> S[HF Space<br/>Gradio demo]
+        L[FastAPI + Docker] --- M[Gradio demo, local]
+        H1[(HF Hub model repo<br/>best.pt · model.onnx · card)] --> S[Static HF Space<br/>in-browser demo]
     end
     F --> G
     K --> L
@@ -39,17 +39,17 @@ flowchart TB
 | Data pipeline | Turn the Figshare archives into validated, versioned, model-ready arrays | `brain_tumor.data.*`, `dvc.yaml` |
 | Training | Train, select by validation macro-F1, evaluate once on test, log everything | `train.py`, `training/engine.py`, `evaluate.py`, `tune.py` |
 | Serving | Expose the promoted model | `inference.py`, `api/` |
-| Deployment (CD) | Version the model on the Hub; rebuild and smoke-test the Space after CI | `scripts/push_model_to_hub.py`, `scripts/build_space.sh`, `scripts/deploy_space.py`, `space/`, `deploy-space.yml` |
+| Deployment (CD) | Version the model (and its ONNX export) on the Hub; rebuild and smoke-test the static Space after CI | `export.py`, `scripts/push_model_to_hub.py`, `scripts/build_space.sh`, `scripts/deploy_space.py`, `space/`, `deploy-space.yml` |
 | Foundation | Versioning, configuration, automation | Git, DVC, MLflow, CI, `params.yaml` |
 
 ## 2. Where things live
 
 | Item | Laptop | GitHub | DagsHub | Colab | Hugging Face |
 |---|---|---|---|---|---|
-| Source code, `params.yaml`, `dvc.yaml`, `dvc.lock` | ✔ working copy | ✔ reference | ✔ mirror | cloned per session | inference code copied into the Space |
+| Source code, `params.yaml`, `dvc.yaml`, `dvc.lock` | ✔ working copy | ✔ reference | ✔ mirror | cloned per session | the page only (`space/`: HTML + JavaScript) |
 | Data (`data/`) | ✔ DVC cache | ✘ | ✔ DVC storage | `dvc pull` per session | 3 example slices in the Space |
 | Experiments, metrics, checkpoints | via browser | ✘ | ✔ MLflow server | logs to MLflow | ✘ |
-| Served model (`models/best.pt`) | ✔ | ✘ (too large, not versioned in Git) | ✘ | produced here | ✔ **model repo, versioned** (one Hub commit per upload) |
+| Served model (`models/best.pt`) | ✔ | ✘ (too large, not versioned in Git) | ✘ | produced here | ✔ **model repo, versioned** (`best.pt` + `model.onnx`, one Hub commit per upload) |
 | Tuned hyperparameters (`configs/best_params/`) | ✔ | ✔ | ✔ mirror | pushed back with a token | ✘ |
 | Secrets | `.env`, `.dvc/config.local` (ignored) | Actions secret `HF_TOKEN` | token issuer | Colab secrets | token issuer |
 
@@ -144,17 +144,24 @@ sequenceDiagram
     participant GH as GitHub Actions
     participant Hub as HF model repo
     participant Sp as HF Space
-    Dev->>Hub: make push-model (best.pt + model card + manifest)
+    participant B as Visitor's browser
+    Dev->>Hub: make push-model (best.pt, model.onnx, model.json, card, manifest)
     Dev->>GH: push / merge to main
-    GH->>GH: CI (lint, tests, dvc stage list)
-    GH->>GH: deploy-space (only if CI succeeded): build_space.sh
-    GH->>Sp: upload build/space (one commit, message with the Git SHA)
-    Sp->>Hub: hf_hub_download(best.pt, MODEL_REVISION or latest)
-    GH->>Sp: smoke test: wait RUNNING, classify one example
+    GH->>GH: CI (lint, tests incl. JS = Python preprocessing, dvc stage list)
+    GH->>Hub: deploy-space (only if CI succeeded): model.onnx present?
+    GH->>Sp: build_space.sh + config.json → upload (one commit, message with the Git SHA)
+    GH->>Sp: smoke test: new commit served, page + config, model.onnx on one example
+    B->>Sp: index.html, app.js, preprocess.js, config.json
+    B->>Hub: model.onnx + model.json (repo @ revision from config.json)
+    B->>B: preprocessing + ONNX Runtime Web + Grad-CAM, locally
 ```
 
-The Space runs the same `Predictor` and Gradio app as the laptop: `space/app.py` only puts
-`src/` on the path, downloads the checkpoint and imports `api.gradio_app`. The model is
-versioned on the Hub independently of the code, so the code and the model can each be rolled
-back on their own (README, *Rollback*). The served run is `resnet18-aug`; MLflow registry
-version 1 is the run `resnet18-final`, which is not deployed.
+Hugging Face charges for Gradio and Docker Spaces (PRO subscription), so the public demo is a
+**static** Space: HTML and JavaScript, no server. `brain_tumor.export` writes an ONNX graph
+that takes the preprocessed slice and returns the probabilities and, for ResNet/EfficientNet,
+the exact Grad-CAM maps (the class score is linear in the pooled activations, so its gradient
+is the classifier weights). `space/preprocess.js` reproduces the Python preprocessing, and the
+tests require identical pixels. The model is versioned on the Hub independently of the code, so
+the code and the model can each be rolled back on their own (README, *Rollback*). The served
+run is `resnet18-aug`; MLflow registry version 1 is the run `resnet18-final`, which is not
+deployed. The Gradio demo and the FastAPI service stay available locally and in Docker.

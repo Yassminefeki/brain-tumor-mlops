@@ -4,7 +4,8 @@ Run::
 
     MODEL_CHECKPOINT=models/best.pt python -m api.gradio_app
 
-Deployed to a Hugging Face Space through ``space/app.py`` (see README, Deployment).
+Local demo (``make demo``). The public demo is the static Hugging Face Space in ``space/``:
+same model and preprocessing, run in the browser (see README, Deployment).
 """
 
 from __future__ import annotations

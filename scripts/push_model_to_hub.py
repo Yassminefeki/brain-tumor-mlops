@@ -5,14 +5,18 @@ Usage::
     export HF_TOKEN=hf_...            # a token with write access (never commit it)
     python scripts/push_model_to_hub.py --repo-id yesm1f/brain-tumor-resnet18
 
-One Hub commit uploads three files:
+One Hub commit uploads five files:
 
 * ``best.pt``        the checkpoint (weights + config + preprocessing settings);
+* ``model.onnx``     the same model for the browser demo: probabilities + Grad-CAM maps
+  (see ``brain_tumor.export``);
+* ``model.json``     what the browser demo needs to use ``model.onnx`` (classes, image size,
+  clipping percentiles, run);
 * ``README.md``      the model card, generated from the checkpoint and reports/comparison.csv;
 * ``manifest.json``  model name, run name, metrics, git commit of the code.
 
-Every upload is a new Hub commit, so earlier versions stay available: the Space can pin one
-with ``MODEL_REVISION=<commit sha>``.
+Every upload is a new Hub commit, so earlier versions stay available: the Space can be pointed
+at one with ``MODEL_REVISION=<commit sha>`` (README, Rollback).
 """
 
 from __future__ import annotations
@@ -32,6 +36,8 @@ DEFAULT_SPACE_ID = "yesm1f/brain-tumor-mri-classifier"
 GITHUB_URL = "https://github.com/Yassminefeki/brain-tumor-mlops"
 DISCLAIMER = "Educational project, not a medical device."
 CHECKPOINT_NAME = "best.pt"
+ONNX_NAME = "model.onnx"
+META_NAME = "model.json"
 
 ARCHITECTURES = {
     "custom_cnn": "CNN designed and trained from scratch (stacked 3×3 convolutions, BatchNorm, "
@@ -144,6 +150,7 @@ def build_manifest(
         "cross_validation": cv,
         "git_commit": commit,
         "code": GITHUB_URL,
+        "files": [CHECKPOINT_NAME, ONNX_NAME, META_NAME],
     }
 
 
@@ -186,6 +193,7 @@ tags:
 - mri
 - brain-tumor
 - pytorch
+- onnx
 - {name}
 metrics:
 - accuracy
@@ -245,7 +253,22 @@ inflate the score.
 Test scores use test-time augmentation (average with the horizontal flip); the demo does not.
 The checkpoint was selected on validation macro-F1, never on the test set.
 
+## Files
+
+| File | Content |
+|---|---|
+| `{CHECKPOINT_NAME}` | PyTorch checkpoint: weights, configuration, preprocessing settings |
+| `{ONNX_NAME}` | Same model in ONNX: probabilities + Grad-CAM map of every class (input: |
+| | the preprocessed slice, 1 × 1 × {size} × {size}, values in [0, 1]) |
+| `{META_NAME}` | Classes, image size and clipping percentiles needed to use `{ONNX_NAME}` |
+| `manifest.json` | Run, metrics, cross-validation, git commit of the code |
+
 ## Usage
+
+In the browser: the [live demo](https://huggingface.co/spaces/{space_id}) runs `{ONNX_NAME}`
+with ONNX Runtime Web; nothing is uploaded.
+
+With Python:
 
 ```python
 from huggingface_hub import hf_hub_download
@@ -274,11 +297,27 @@ Never upload identifiable patient images.
 """
 
 
-def stage_files(checkpoint: Path, card: str, manifest: dict[str, Any], folder: Path) -> None:
+def _dump(data: dict[str, Any], path: Path) -> None:
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+def stage_files(
+    checkpoint: Path, card: str, manifest: dict[str, Any], folder: Path, onnx: bool = True
+) -> None:
+    """Write the files of one Hub commit into ``folder``."""
     folder.mkdir(parents=True, exist_ok=True)
     shutil.copy2(checkpoint, folder / CHECKPOINT_NAME)
+    if onnx:
+        sys.path.insert(0, str(ROOT / "src"))
+        from brain_tumor.export import export_onnx
+
+        meta = export_onnx(checkpoint, folder / ONNX_NAME)
+        meta.update(run_name=manifest["run_name"], git_commit=manifest["git_commit"])
+        _dump(meta, folder / META_NAME)
+    else:
+        manifest = {**manifest, "files": [CHECKPOINT_NAME]}
     (folder / "README.md").write_text(card, encoding="utf-8")
-    (folder / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    _dump(manifest, folder / "manifest.json")
 
 
 def push(
@@ -290,8 +329,9 @@ def push(
     space_id: str = DEFAULT_SPACE_ID,
     token: str | None = None,
     api: Any = None,
+    onnx: bool = True,
 ) -> str:
-    """Upload checkpoint + card + manifest in one Hub commit; return the commit URL."""
+    """Upload checkpoint, ONNX export, card and manifest in one Hub commit; return its URL."""
     token = token if token is not None else os.environ.get("HF_TOKEN")
     if not token:
         raise SystemExit("HF_TOKEN is not set: export a Hugging Face write token first.")
@@ -299,6 +339,15 @@ def push(
         raise SystemExit(f"Checkpoint not found: {checkpoint}")
 
     info = read_checkpoint(checkpoint)
+    if onnx:
+        sys.path.insert(0, str(ROOT / "src"))
+        from brain_tumor.export import SUPPORTED
+
+        if info["model_name"] not in SUPPORTED:
+            raise SystemExit(
+                f"The browser demo needs one of {SUPPORTED} (in-graph Grad-CAM), not "
+                f"{info['model_name']!r}. Use --no-onnx to upload only the checkpoint."
+            )
     comparison = load_comparison(comparison_csv)
     row = find_run(info, comparison, run_name)
     run_name = run_name or (str(row["run"]) if row is not None else None)
@@ -313,7 +362,7 @@ def push(
         api = HfApi(token=token)
     api.create_repo(repo_id=repo_id, repo_type="model", exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
-        stage_files(checkpoint, card, manifest, Path(tmp))
+        stage_files(checkpoint, card, manifest, Path(tmp), onnx=onnx)
         commit = api.upload_folder(
             repo_id=repo_id,
             repo_type="model",
@@ -337,8 +386,18 @@ def main(argv: list[str] | None = None) -> None:
         help="run of reports/comparison.csv (default: matched on the validation macro-F1)",
     )
     parser.add_argument("--space-id", default=os.environ.get("HF_SPACE_ID", DEFAULT_SPACE_ID))
+    parser.add_argument(
+        "--no-onnx", action="store_true", help="upload only the checkpoint (no browser demo files)"
+    )
     args = parser.parse_args(argv)
-    push(args.checkpoint, args.repo_id, args.commit_message, args.run_name, space_id=args.space_id)
+    push(
+        args.checkpoint,
+        args.repo_id,
+        args.commit_message,
+        args.run_name,
+        space_id=args.space_id,
+        onnx=not args.no_onnx,
+    )
 
 
 if __name__ == "__main__":

@@ -7,22 +7,31 @@ and the project uses [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- Continuous deployment to Hugging Face: `deploy-space` workflow runs after a successful `CI`
-  on `main` (or by hand), assembles the Space with `scripts/build_space.sh`, uploads it with
-  `scripts/deploy_space.py` and smoke-tests it (waits for the new build, classifies one example).
-- `scripts/push_model_to_hub.py` (`make push-model`): versions `models/best.pt` on the Hub
-  with a generated model card and a manifest (run, metrics, Git commit).
-- `space/`: Space configuration (Gradio 6.32.0, Python 3.11, cpu-basic), `app.py` that
-  downloads the model from the Hub (`MODEL_REPO_ID`, `MODEL_REVISION`), CPU requirements,
+- Continuous deployment to Hugging Face: the `deploy-space` workflow runs after a successful
+  `CI` on `main` (or by hand), checks that the model is on the Hub, assembles the Space
+  (`scripts/build_space.sh`), writes its `config.json` (model repo and revision), uploads it
+  (`scripts/deploy_space.py`) and smoke-tests the served page, its config and the deployed
+  `model.onnx` on one example through the page's own preprocessing.
+- `space/`: **static** Space (free; Hugging Face requires PRO for Gradio and Docker Spaces, which
+  made a first Gradio version fail with `402 Payment Required`). `index.html` + `app.js` run the
+  model in the browser with ONNX Runtime Web and read `.mat` files with h5wasm;
+  `preprocess.js` is a JavaScript copy of the preprocessing, Grad-CAM upsampling and colour map;
   three CC BY 4.0 example slices from the test set.
-- `tests/test_space.py`: 19 tests (Space config, app start-up without download, build, model
-  upload, deployment, smoke test), all with Hugging Face mocked.
+- `src/brain_tumor/export.py` (`make onnx`): ONNX export returning the probabilities and the
+  exact Grad-CAM maps (ResNet, EfficientNet).
+- `scripts/push_model_to_hub.py` (`make push-model`): versions `models/best.pt`, its ONNX export
+  (`model.onnx`, `model.json`), a generated model card and a manifest (run, metrics, Git commit)
+  on the Hub; `--no-onnx` to upload the checkpoint only.
+- `scripts/preprocess_cli.mjs`: runs `space/preprocess.js` from Node.js (tests, smoke test).
+- `tests/test_space.py`: 30 tests (69 in total), with Hugging Face mocked, including
+  JavaScript = Python parity tests run with Node.js.
 - README *Live demo* and *Deployment (CD)* sections with rollback steps.
 
 ### Changed
-- `requirements-api.txt` pins Gradio to 6.32.0, the Space `sdk_version`.
-- The Gradio demo also finds its examples in `examples/` (the Space layout).
-- CI lints `scripts/` and `space/` too, and installs `requirements-api.txt` for the tests.
+- CI lints `scripts/` and `space/` too, sets up Node.js 22 and installs `requirements-api.txt`,
+  `onnx` and `onnxruntime` for the tests.
+- `requirements-api.txt` pins Gradio to 6.32.0, the tested version of the local demo.
+- The Gradio demo also finds its examples in `examples/`.
 - `reports/comparison.csv` keeps exact values (the Markdown table stays rounded).
 
 
