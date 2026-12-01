@@ -7,6 +7,26 @@ and the project uses [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Continuous deployment to Hugging Face: `deploy-space` workflow runs after a successful `CI`
+  on `main` (or by hand), assembles the Space with `scripts/build_space.sh`, uploads it with
+  `scripts/deploy_space.py` and smoke-tests it (waits for the new build, classifies one example).
+- `scripts/push_model_to_hub.py` (`make push-model`): versions `models/best.pt` on the Hub
+  with a generated model card and a manifest (run, metrics, Git commit).
+- `space/`: Space configuration (Gradio 6.32.0, Python 3.11, cpu-basic), `app.py` that
+  downloads the model from the Hub (`MODEL_REPO_ID`, `MODEL_REVISION`), CPU requirements,
+  three CC BY 4.0 example slices from the test set.
+- `tests/test_space.py`: 19 tests (Space config, app start-up without download, build, model
+  upload, deployment, smoke test), all with Hugging Face mocked.
+- README *Live demo* and *Deployment (CD)* sections with rollback steps.
+
+### Changed
+- `requirements-api.txt` pins Gradio to 6.32.0, the Space `sdk_version`.
+- The Gradio demo also finds its examples in `examples/` (the Space layout).
+- CI lints `scripts/` and `space/` too, and installs `requirements-api.txt` for the tests.
+- `reports/comparison.csv` keeps exact values (the Markdown table stays rounded).
+
+
+### Added
 - Dataset built with `dvc repro` (`dvc.lock`), all 9 validation checks pass; majority-class baseline result.
 - Results of the Colab T4 run of 2026-11-27 in the README and the model card: ResNet-18 is the best model (test macro-F1 0.916; 0.921 ± 0.017 over 5 folds), custom CNN 0.862 (0.883 tuned), EfficientNet-B0 0.909.
 - Executed Colab notebooks kept with their outputs (`notebooks/01_eda.ipynb`, `notebooks/runs/`), EDA figures in `reports/figures/`, tuned custom CNN parameters in `configs/best_params/`.

@@ -5,6 +5,7 @@
 **A comparative study of convolutional neural networks, built on a reproducible MLOps pipeline**
 
 [![CI](https://github.com/Yassminefeki/brain-tumor-mlops/actions/workflows/ci.yml/badge.svg)](https://github.com/Yassminefeki/brain-tumor-mlops/actions/workflows/ci.yml)
+[![Hugging Face Space](https://img.shields.io/badge/%F0%9F%A4%97%20Space-live%20demo-yellow)](https://huggingface.co/spaces/yesm1f/brain-tumor-mri-classifier)
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 ![PyTorch](https://img.shields.io/badge/PyTorch-2.x-ee4c2c)
 ![DVC](https://img.shields.io/badge/data-DVC-945dd6)
@@ -37,6 +38,16 @@ CI (pytest, GitHub Actions), explainability (Grad-CAM) and serving (FastAPI, Gra
 
 > **Medical disclaimer.** This is an educational project. The models are not medical
 > devices and must not be used for diagnosis.
+
+## Live demo
+
+[![Open in Spaces](https://huggingface.co/datasets/huggingface/badges/resolve/main/open-in-hf-spaces-md.svg)](https://huggingface.co/spaces/yesm1f/brain-tumor-mri-classifier)
+
+**[huggingface.co/spaces/yesm1f/brain-tumor-mri-classifier](https://huggingface.co/spaces/yesm1f/brain-tumor-mri-classifier)**: upload a slice (`.mat`, `.png`, `.jpg`) or
+click one of the three test-set examples, and get the probabilities of the three classes and
+a Grad-CAM heat map. The model is versioned on the Hugging Face Hub:
+[yesm1f/brain-tumor-resnet18](https://huggingface.co/yesm1f/brain-tumor-resnet18). The Space is redeployed automatically after every
+successful CI run on `main` (see [Deployment](#deployment-cd)).
 
 ## Key points
 
@@ -200,6 +211,78 @@ make api                                                      # http://localhost
 make demo                                                     # http://localhost:7860
 ```
 
+## Deployment (CD)
+
+```mermaid
+flowchart LR
+    A[git push / merge to main] --> B["CI workflow<br/>lint · 58 tests · dvc stage list"]
+    B -- success --> C["deploy-space workflow<br/>build_space.sh → upload"]
+    B -- failure --> X[no deployment]
+    C --> D["Hugging Face Space<br/>Gradio, cpu-basic"]
+    D -- "hf_hub_download(best.pt)" --> E[("Model repo on the Hub<br/>best.pt · model card · manifest")]
+    C --> F["smoke test<br/>wait RUNNING → classify 1 example"]
+    G[make push-model] --> E
+```
+
+- **Code** follows Git: a push or merge to `main` runs [CI](.github/workflows/ci.yml); only if
+  it succeeds, [`deploy-space`](.github/workflows/deploy-space.yml) checks out that exact
+  commit, assembles the Space with [`scripts/build_space.sh`](scripts/build_space.sh)
+  (`space/` + `src/` + `api/` + `params.yaml`), uploads it in one Hub commit whose message
+  contains the Git SHA, then waits for the Space to run the new build and classifies one
+  example. The job fails if the prediction is not one of the 3 classes or the probabilities
+  do not sum to 1.
+- **The model** is versioned separately on the Hub: `make push-model` uploads `models/best.pt`,
+  a generated model card and `manifest.json` (run, metrics, Git commit). Every upload is a Hub
+  commit. At start-up the Space downloads `best.pt` from `MODEL_REPO_ID`, at `MODEL_REVISION`
+  if set, else the latest.
+- **Served model:** ResNet-18 run `resnet18-aug` (best validation macro-F1 0.957; test
+  accuracy 0.921, macro-F1 0.916). The MLflow Model Registry version 1 of
+  `brain-tumor-classifier` is a *different* run with the same settings (`resnet18-final`, test
+  macro-F1 0.888); the registry is left unchanged, and the Hub model repo is what is deployed.
+
+### One-time setup (needs your accounts)
+
+1. Create a Hugging Face **write** token: huggingface.co → Settings → Access Tokens → New token
+   (type *Write*, or fine-grained with write access to the model and the Space).
+2. Store it as the GitHub secret `HF_TOKEN` (never in a file):
+
+   ```bash
+   gh secret set HF_TOKEN
+   ```
+
+3. Upload the model once (and again whenever `models/best.pt` changes):
+
+   ```bash
+   export HF_TOKEN=hf_...          # in your shell only
+   make push-model
+   ```
+
+4. Optional repository variables, to deploy elsewhere: `HF_SPACE_ID`, `MODEL_REPO_ID`,
+   `MODEL_REVISION` (GitHub → Settings → Secrets and variables → Actions → *Variables*).
+
+The first deployment creates the Space (Gradio SDK, cpu-basic, public). To deploy by hand:
+Actions → **deploy-space** → *Run workflow*, or `make deploy-space` with `HF_TOKEN` exported.
+
+### Rollback
+
+- **Model:** find the previous commit on the model repo (*Files and versions* → *History*).
+  To serve it once:
+
+  ```bash
+  gh workflow run deploy-space -f model_revision=<hub-commit-sha>
+  ```
+
+  To keep it for every later deployment, add the repository variable `MODEL_REVISION`
+  (GitHub → Settings → Secrets and variables → Actions → *Variables*) with that commit,
+  then run `gh workflow run deploy-space`. Delete the variable to follow the latest model again.
+- **Code:** redeploy an older Git commit without touching `main`:
+
+  ```bash
+  gh workflow run deploy-space -f ref=<git-sha>
+  ```
+
+  Or revert the commit on `main` (`git revert`): CI then redeploys automatically.
+
 ## Commands
 
 | Command | Purpose |
@@ -212,6 +295,8 @@ make demo                                                     # http://localhost
 | `make tune MODEL=<name>` | Optuna search, writes `configs/best_params/<name>.yaml` |
 | `make evaluate CKPT=<path>` | Re-evaluate a checkpoint |
 | `make api` / `make demo` / `make docker` | Serving |
+| `make push-model` | Version `models/best.pt` + model card on the Hugging Face Hub |
+| `make space` / `make deploy-space` | Assemble the Space in `build/space` / deploy it by hand |
 
 Any setting of [`params.yaml`](params.yaml) can be overridden from the command line:
 
@@ -226,14 +311,15 @@ python -m brain_tumor.train train.model=custom_cnn --best-params configs/best_pa
 
 ```
 brain-tumor-mlops/
-├── .github/             CI workflow and pull-request template
+├── .github/             CI and deploy-space workflows, pull-request template
 ├── api/                 FastAPI service (main.py) and Gradio demo (gradio_app.py)
 ├── configs/best_params/ Hyperparameters found by Optuna (versioned in Git)
 ├── data/                DVC-managed: raw/, interim/, processed/, metadata.csv, splits.csv
 ├── docs/                Detailed documentation (see below)
 ├── notebooks/           EDA, Colab runner, results analysis
 ├── reports/             Figures and metrics for the report
-├── scripts/             bootstrap.sh (one-time local setup)
+├── scripts/             bootstrap.sh, push_model_to_hub.py, build_space.sh, deploy_space.py
+├── space/               Hugging Face Space: README (config), app.py, requirements, examples
 ├── src/brain_tumor/
 │   ├── data/            ingest, metadata, preprocess, split, validate, dataset, transforms
 │   ├── models/          custom_cnn, pretrained, factory
@@ -278,6 +364,7 @@ brain-tumor-mlops/
 | Quality | pytest, Ruff, pre-commit, data validation stage |
 | Explainability | Grad-CAM |
 | Serving | FastAPI, Gradio, Docker |
+| Model hosting, deployment (CD) | Hugging Face Hub (versioned model), Hugging Face Space, GitHub Actions `deploy-space` |
 | Compute | Google Colab (GPU) |
 
 ## Citation
