@@ -20,9 +20,10 @@
 
 The served checkpoint is versioned on the Hugging Face Hub
 ([yesm1f/brain-tumor-resnet18](https://huggingface.co/yesm1f/brain-tumor-resnet18)) and served
-by the Space [yesm1f/brain-tumor-mri-classifier](https://huggingface.co/spaces/yesm1f/brain-tumor-mri-classifier),
-redeployed after every successful CI run on `main`. The Hub model card is generated from the
-checkpoint by `scripts/push_model_to_hub.py`.
+by the static Space [yesm1f/brain-tumor-mri-classifier](https://huggingface.co/spaces/yesm1f/brain-tumor-mri-classifier),
+redeployed after every successful CI run on `main`. The Space runs the ONNX export of the same
+checkpoint in the visitor's browser (same probabilities and Grad-CAM as PyTorch, checked by the
+tests). The Hub model card is generated from the checkpoint by `scripts/push_model_to_hub.py`.
 
 ## Intended use
 

@@ -111,15 +111,18 @@ Architecture now:
 
 ```
 laptop / Colab ── make push-model ──▶ HF model repo  yesm1f/brain-tumor-resnet18
-                                       (best.pt, model card, manifest; 1 Hub commit per upload)
-                                                    │ hf_hub_download at start-up
-git push main ──▶ CI ──success──▶ deploy-space ──▶ HF Space  yesm1f/brain-tumor-mri-classifier
-                                   build_space.sh     (Gradio demo, cpu-basic, public)
+                          (best.pt, model.onnx, model.json, card, manifest; 1 Hub commit per upload)
+                                                    │ the visitor's browser loads model.onnx
+git push main ──▶ CI ──success──▶ deploy-space ──▶ static HF Space  yesm1f/brain-tumor-mri-classifier
+                                   build_space.sh     (HTML + JS, ONNX Runtime Web, free)
                                    upload + smoke test
 ```
 
 - **The model lives on the Hugging Face Hub**, not in Git (45 MB): every `make push-model`
   is a new Hub commit, so any earlier version can be served again.
+- **Static Space:** Gradio and Docker Spaces need a paid PRO subscription; a static Space
+  is free. The model runs in the visitor's browser (ONNX export + `space/preprocess.js`, a
+  JavaScript copy of the preprocessing that the tests compare pixel by pixel with Python).
 - **Served model:** run `resnet18-aug` (validation macro-F1 0.957, test macro-F1 0.916).
   MLflow registry version 1 of `brain-tumor-classifier` is another run (`resnet18-final`,
   0.888); the registry is unchanged.
@@ -130,8 +133,10 @@ One-time setup:
    with write access to the model and the Space). Never commit it.
 2. GitHub secret: `gh secret set HF_TOKEN` (paste the token when asked), or GitHub →
    Settings → Secrets and variables → Actions → *New repository secret*.
-3. First model upload, from the laptop:
-   `export HF_TOKEN=hf_...` then `make push-model`.
+3. First model upload, from the laptop, with `.venv` active (`read -s` keeps the token out
+   of the shell history): `read -s HF_TOKEN && export HF_TOKEN`, then `make push-model`
+   (uploads the checkpoint and its ONNX export). The deployment stops with a clear message if
+   the model is missing from the Hub.
 4. Optional repository *variables* (same settings page, *Variables* tab): `HF_SPACE_ID`,
    `MODEL_REPO_ID`, `MODEL_REVISION`.
 

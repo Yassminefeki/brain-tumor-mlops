@@ -45,7 +45,9 @@ CI (pytest, GitHub Actions), explainability (Grad-CAM) and serving (FastAPI, Gra
 
 **[huggingface.co/spaces/yesm1f/brain-tumor-mri-classifier](https://huggingface.co/spaces/yesm1f/brain-tumor-mri-classifier)**: upload a slice (`.mat`, `.png`, `.jpg`) or
 click one of the three test-set examples, and get the probabilities of the three classes and
-a Grad-CAM heat map. The model is versioned on the Hugging Face Hub:
+a Grad-CAM heat map. **Everything runs in your browser** (the model is an ONNX export run with
+ONNX Runtime Web), so the file is never uploaded and the Space is free to host. The model is
+versioned on the Hugging Face Hub:
 [yesm1f/brain-tumor-resnet18](https://huggingface.co/yesm1f/brain-tumor-resnet18). The Space is redeployed automatically after every
 successful CI run on `main` (see [Deployment](#deployment-cd)).
 
@@ -215,26 +217,33 @@ make demo                                                     # http://localhost
 
 ```mermaid
 flowchart LR
-    A[git push / merge to main] --> B["CI workflow<br/>lint · 58 tests · dvc stage list"]
-    B -- success --> C["deploy-space workflow<br/>build_space.sh → upload"]
+    A[git push / merge to main] --> B["CI workflow<br/>lint · 69 tests · dvc stage list"]
+    B -- success --> C["deploy-space workflow<br/>model on the Hub? → build_space.sh → upload"]
     B -- failure --> X[no deployment]
-    C --> D["Hugging Face Space<br/>Gradio, cpu-basic"]
-    D -- "hf_hub_download(best.pt)" --> E[("Model repo on the Hub<br/>best.pt · model card · manifest")]
-    C --> F["smoke test<br/>wait RUNNING → classify 1 example"]
+    C --> D["Static Hugging Face Space<br/>HTML + JS, free"]
+    D -- "browser loads model.onnx<br/>(config.json: repo @ revision)" --> E[("Model repo on the Hub<br/>best.pt · model.onnx · model.json<br/>model card · manifest")]
+    C --> F["smoke test<br/>new version served · page + config ·<br/>deployed model on 1 example"]
     G[make push-model] --> E
 ```
 
+- **Why a static Space:** Hugging Face now requires a paid PRO subscription to host Gradio or
+  Docker Spaces, even on the free CPU; static Spaces (HTML + JavaScript) stay free. The page
+  ([`space/`](space)) runs the same model in the visitor's browser: the ONNX export
+  (`src/brain_tumor/export.py`) returns the probabilities and, for ResNet-18, the exact
+  Grad-CAM maps; [`space/preprocess.js`](space/preprocess.js) reproduces the Python
+  preprocessing. The tests run it with Node.js and require identical pixels.
 - **Code** follows Git: a push or merge to `main` runs [CI](.github/workflows/ci.yml); only if
   it succeeds, [`deploy-space`](.github/workflows/deploy-space.yml) checks out that exact
-  commit, assembles the Space with [`scripts/build_space.sh`](scripts/build_space.sh)
-  (`space/` + `src/` + `api/` + `params.yaml`), uploads it in one Hub commit whose message
-  contains the Git SHA, then waits for the Space to run the new build and classifies one
-  example. The job fails if the prediction is not one of the 3 classes or the probabilities
-  do not sum to 1.
+  commit, checks that the model is on the Hub, assembles the Space with
+  [`scripts/build_space.sh`](scripts/build_space.sh), writes its `config.json` (model repo and
+  revision), and uploads it in one Hub commit whose message contains the Git SHA. The smoke
+  test then waits until the Space serves that commit, checks the page and its `config.json`,
+  and runs the deployed `model.onnx` on one example through the page's own preprocessing; it
+  fails if the prediction is not one of the 3 classes or the probabilities do not sum to 1.
 - **The model** is versioned separately on the Hub: `make push-model` uploads `models/best.pt`,
-  a generated model card and `manifest.json` (run, metrics, Git commit). Every upload is a Hub
-  commit. At start-up the Space downloads `best.pt` from `MODEL_REPO_ID`, at `MODEL_REVISION`
-  if set, else the latest.
+  its ONNX export (`model.onnx` + `model.json`), a generated model card and `manifest.json`
+  (run, metrics, Git commit). Every upload is a Hub commit. The page loads `model.onnx` from
+  `MODEL_REPO_ID` at `MODEL_REVISION` if set, else the latest (`main`).
 - **Served model:** ResNet-18 run `resnet18-aug` (best validation macro-F1 0.957; test
   accuracy 0.921, macro-F1 0.916). The MLflow Model Registry version 1 of
   `brain-tumor-classifier` is a *different* run with the same settings (`resnet18-final`, test
@@ -260,7 +269,7 @@ flowchart LR
 4. Optional repository variables, to deploy elsewhere: `HF_SPACE_ID`, `MODEL_REPO_ID`,
    `MODEL_REVISION` (GitHub → Settings → Secrets and variables → Actions → *Variables*).
 
-The first deployment creates the Space (Gradio SDK, cpu-basic, public). To deploy by hand:
+The first deployment creates the Space (static, public, free). To deploy by hand:
 Actions → **deploy-space** → *Run workflow*, or `make deploy-space` with `HF_TOKEN` exported.
 
 ### Rollback
@@ -295,7 +304,8 @@ Actions → **deploy-space** → *Run workflow*, or `make deploy-space` with `HF
 | `make tune MODEL=<name>` | Optuna search, writes `configs/best_params/<name>.yaml` |
 | `make evaluate CKPT=<path>` | Re-evaluate a checkpoint |
 | `make api` / `make demo` / `make docker` | Serving |
-| `make push-model` | Version `models/best.pt` + model card on the Hugging Face Hub |
+| `make push-model` | Version `models/best.pt`, its ONNX export and the model card on the Hub |
+| `make onnx` | Export `models/best.pt` to `models/model.onnx` (browser demo) |
 | `make space` / `make deploy-space` | Assemble the Space in `build/space` / deploy it by hand |
 
 Any setting of [`params.yaml`](params.yaml) can be overridden from the command line:
@@ -319,7 +329,7 @@ brain-tumor-mlops/
 ├── notebooks/           EDA, Colab runner, results analysis
 ├── reports/             Figures and metrics for the report
 ├── scripts/             bootstrap.sh, push_model_to_hub.py, build_space.sh, deploy_space.py
-├── space/               Hugging Face Space: README (config), app.py, requirements, examples
+├── space/               Static Hugging Face Space: index.html, app.js, preprocess.js, examples
 ├── src/brain_tumor/
 │   ├── data/            ingest, metadata, preprocess, split, validate, dataset, transforms
 │   ├── models/          custom_cnn, pretrained, factory
@@ -364,7 +374,7 @@ brain-tumor-mlops/
 | Quality | pytest, Ruff, pre-commit, data validation stage |
 | Explainability | Grad-CAM |
 | Serving | FastAPI, Gradio, Docker |
-| Model hosting, deployment (CD) | Hugging Face Hub (versioned model), Hugging Face Space, GitHub Actions `deploy-space` |
+| Model hosting, deployment (CD) | Hugging Face Hub (versioned model + ONNX), static Hugging Face Space (ONNX Runtime Web), GitHub Actions `deploy-space` |
 | Compute | Google Colab (GPU) |
 
 ## Citation
