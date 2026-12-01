@@ -2,7 +2,8 @@
 
 ## 1. Global view
 
-The project is made of three pipelines on a shared MLOps foundation.
+The project is made of three pipelines on a shared MLOps foundation, closed by
+continuous deployment: a successful CI run on `main` redeploys the public demo.
 
 ```mermaid
 flowchart TB
@@ -18,12 +19,15 @@ flowchart TB
         G[DataLoaders] --> H[build model] --> I[fit] --> J[test evaluation] --> K[registry]
         T[Optuna] -.-> I
     end
-    subgraph P3["3 · Serving"]
+    subgraph P3["3 · Serving and deployment"]
         direction LR
-        L[FastAPI] --> M[Gradio demo]
+        L[FastAPI + Docker] --- M[Gradio demo]
+        H1[(HF Hub model repo<br/>best.pt · card · manifest)] --> S[HF Space<br/>Gradio demo]
     end
     F --> G
     K --> L
+    J -- "make push-model" --> H1
+    O -- "success on main → deploy-space" --> S
     subgraph FOUND["Foundation"]
         direction LR
         N[Git + GitHub] --- O[GitHub Actions CI] --- Q[DagsHub: DVC remote + MLflow server] --- R[params.yaml]
@@ -35,17 +39,19 @@ flowchart TB
 | Data pipeline | Turn the Figshare archives into validated, versioned, model-ready arrays | `brain_tumor.data.*`, `dvc.yaml` |
 | Training | Train, select by validation macro-F1, evaluate once on test, log everything | `train.py`, `training/engine.py`, `evaluate.py`, `tune.py` |
 | Serving | Expose the promoted model | `inference.py`, `api/` |
+| Deployment (CD) | Version the model on the Hub; rebuild and smoke-test the Space after CI | `scripts/push_model_to_hub.py`, `scripts/build_space.sh`, `scripts/deploy_space.py`, `space/`, `deploy-space.yml` |
 | Foundation | Versioning, configuration, automation | Git, DVC, MLflow, CI, `params.yaml` |
 
 ## 2. Where things live
 
-| Item | Laptop | GitHub | DagsHub | Colab |
-|---|---|---|---|---|
-| Source code, `params.yaml`, `dvc.yaml`, `dvc.lock` | ✔ working copy | ✔ reference | ✔ mirror | cloned per session |
-| Data (`data/`) | ✔ DVC cache | ✘ | ✔ DVC storage | `dvc pull` per session |
-| Experiments, metrics, checkpoints | via browser | ✘ | ✔ MLflow server | logs to MLflow |
-| Tuned hyperparameters (`configs/best_params/`) | ✔ | ✔ | ✔ mirror | pushed back with a token |
-| Secrets | `.env`, `.dvc/config.local` (ignored) | Actions secrets | token issuer | Colab secrets |
+| Item | Laptop | GitHub | DagsHub | Colab | Hugging Face |
+|---|---|---|---|---|---|
+| Source code, `params.yaml`, `dvc.yaml`, `dvc.lock` | ✔ working copy | ✔ reference | ✔ mirror | cloned per session | inference code copied into the Space |
+| Data (`data/`) | ✔ DVC cache | ✘ | ✔ DVC storage | `dvc pull` per session | 3 example slices in the Space |
+| Experiments, metrics, checkpoints | via browser | ✘ | ✔ MLflow server | logs to MLflow | ✘ |
+| Served model (`models/best.pt`) | ✔ | ✘ (too large, not versioned in Git) | ✘ | produced here | ✔ **model repo, versioned** (one Hub commit per upload) |
+| Tuned hyperparameters (`configs/best_params/`) | ✔ | ✔ | ✔ mirror | pushed back with a token | ✘ |
+| Secrets | `.env`, `.dvc/config.local` (ignored) | Actions secret `HF_TOKEN` | token issuer | Colab secrets | token issuer |
 
 Colab is **stateless**: nothing important is stored there. Code comes from GitHub, data
 from DagsHub (DVC), and results go to DagsHub (MLflow).
@@ -129,3 +135,26 @@ sequenceDiagram
 
 The checkpoint stores the model name, its configuration and the preprocessing parameters,
 so the API applies exactly the training preprocessing without any extra configuration.
+
+## 7. Deployment (CD)
+
+```mermaid
+sequenceDiagram
+    participant Dev as Developer
+    participant GH as GitHub Actions
+    participant Hub as HF model repo
+    participant Sp as HF Space
+    Dev->>Hub: make push-model (best.pt + model card + manifest)
+    Dev->>GH: push / merge to main
+    GH->>GH: CI (lint, tests, dvc stage list)
+    GH->>GH: deploy-space (only if CI succeeded): build_space.sh
+    GH->>Sp: upload build/space (one commit, message with the Git SHA)
+    Sp->>Hub: hf_hub_download(best.pt, MODEL_REVISION or latest)
+    GH->>Sp: smoke test: wait RUNNING, classify one example
+```
+
+The Space runs the same `Predictor` and Gradio app as the laptop: `space/app.py` only puts
+`src/` on the path, downloads the checkpoint and imports `api.gradio_app`. The model is
+versioned on the Hub independently of the code, so the code and the model can each be rolled
+back on their own (README, *Rollback*). The served run is `resnet18-aug`; MLflow registry
+version 1 is the run `resnet18-final`, which is not deployed.

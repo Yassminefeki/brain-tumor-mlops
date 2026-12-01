@@ -18,8 +18,8 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install ruff
-      - run: ruff check src tests api
-      - run: ruff format --check src tests api
+      - run: ruff check src tests api scripts space
+      - run: ruff format --check src tests api scripts space
 
   test:
     runs-on: ubuntu-latest
@@ -33,7 +33,8 @@ jobs:
       - name: Install CPU PyTorch
         run: pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision
       - name: Install project
-        run: pip install -e . pytest httpx fastapi python-multipart pillow
+        # requirements-api.txt: FastAPI + the pinned Gradio (the Space tests import the demo)
+        run: pip install -e . -r requirements-api.txt pytest httpx
       - name: Unit tests (synthetic data, includes a tiny training run)
         run: pytest -v
         env:

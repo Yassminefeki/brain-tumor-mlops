@@ -1,0 +1,85 @@
+# Continuous deployment: after a successful "CI" run on main, rebuild the Hugging Face Space
+# from that exact commit, then smoke-test it. Also runnable by hand (Actions → deploy-space →
+# Run workflow), e.g. to roll back the code (ref) or pin an older model (model_revision).
+#
+# Needs the repository secret HF_TOKEN (Hugging Face token with write access).
+# Optional repository variables: HF_SPACE_ID, MODEL_REPO_ID, MODEL_REVISION.
+name: deploy-space
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Git commit, tag or branch to deploy (empty = the branch selected above)"
+        required: false
+        default: ""
+      model_revision:
+        description: "Hub model commit to serve (empty = repository variable, else latest)"
+        required: false
+        default: ""
+
+concurrency:
+  group: deploy-space
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    # Automatic runs only when CI passed (a failed CI never deploys).
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      HF_SPACE_ID: ${{ vars.HF_SPACE_ID || 'yesm1f/brain-tumor-mri-classifier' }}
+      MODEL_REPO_ID: ${{ vars.MODEL_REPO_ID || 'yesm1f/brain-tumor-resnet18' }}
+      MODEL_REVISION: ${{ inputs.model_revision || vars.MODEL_REVISION }}
+      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha || inputs.ref || github.sha }}
+    steps:
+      - name: Check the HF_TOKEN secret
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "::error::Repository secret HF_TOKEN is missing (Settings → Secrets → Actions)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.DEPLOY_SHA }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install the deployment tools
+        run: pip install huggingface_hub==2.5.0 gradio_client==2.7.2
+
+      - name: Assemble the Space
+        run: bash scripts/build_space.sh
+
+      - name: Upload to the Space
+        id: deploy
+        run: python scripts/deploy_space.py deploy --sha "$(git rev-parse HEAD)"
+
+      - name: Smoke test (wait for the build, classify one example)
+        run: >-
+          python scripts/deploy_space.py smoke-test
+          --expected-sha "${{ steps.deploy.outputs.space_commit }}"
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Space deployment"
+            echo "- Space: https://huggingface.co/spaces/$HF_SPACE_ID"
+            echo "- Code: \`$(git rev-parse --short HEAD)\`"
+            echo "- Model: $MODEL_REPO_ID ${MODEL_REVISION:+@ $MODEL_REVISION}"
+          } >> "$GITHUB_STEP_SUMMARY"

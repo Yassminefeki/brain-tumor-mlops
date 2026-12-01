@@ -16,6 +16,14 @@
 | **Authors** | Yassmine Feki and Nour Al Houda Ben Slimene, Faculté des Sciences de Sfax (2026–2027) |
 | **Licence** | MIT (code) |
 
+## Deployment
+
+The served checkpoint is versioned on the Hugging Face Hub
+([yesm1f/brain-tumor-resnet18](https://huggingface.co/yesm1f/brain-tumor-resnet18)) and served
+by the Space [yesm1f/brain-tumor-mri-classifier](https://huggingface.co/spaces/yesm1f/brain-tumor-mri-classifier),
+redeployed after every successful CI run on `main`. The Hub model card is generated from the
+checkpoint by `scripts/push_model_to_hub.py`.
+
 ## Intended use
 
 - **Intended:** coursework, teaching and research on CNN comparison and MLOps practices.

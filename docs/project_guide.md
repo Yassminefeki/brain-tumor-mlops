@@ -65,7 +65,7 @@ brain-tumor-mlops/
 ├── api/main.py            FastAPI service    api/gradio_app.py  Gradio demo
 ├── notebooks/             01 EDA · 02 Colab runner (template) · 03 results analysis
 │                          runs/ = executed Colab run with all training logs
-├── tests/                 39 pytest tests on synthetic data (no download needed)
+├── tests/                 58 pytest tests on synthetic data (no download, no network)
 ├── reports/               data_validation.json, baseline.json, comparison.csv/.md, figures/
 ├── configs/best_params/   Optuna results (custom_cnn.yaml)
 ├── docs/                  architecture, data pipeline, models, training, experiments,
@@ -364,7 +364,7 @@ model is registered as `brain-tumor-classifier`. Backend: DagsHub server, or a l
 SQLite file `mlflow.db` (what we used; 34 runs). View: `mlflow ui --backend-store-uri sqlite:///mlflow.db`.
 
 ### 13.4 Code quality and CI
-- **39 tests** (pytest) on a **synthetic dataset** written in the exact `.mat` format (blobs
+- **58 tests** (pytest; 19 of them for the Hugging Face deployment, with the Hub mocked) on a **synthetic dataset** written in the exact `.mat` format (blobs
   whose position depends on the class): config parsing and overrides; data (orientation of
   the `.mat` files, patient-id decoding, normalisation, metadata, **no patient leakage in the
   split**, the image-level split does leak, folds, a patient with two labels is rejected,
@@ -409,7 +409,19 @@ The same preprocessing function as training is applied to uploads.
 Upload a slice (or click one of the three test-set examples: meningioma, glioma,
 pituitary) → probability bars + Grad-CAM. ~40 s to start (Gradio import + model load).
 
-### 14.3 Docker
+### 14.3 Public demo on Hugging Face (continuous deployment)
+
+- **Model repo** `yesm1f/brain-tumor-resnet18`: `best.pt` + generated model card + manifest
+  (run, metrics, Git commit); `make push-model`; each upload is a Hub commit (versioned).
+- **Space** `yesm1f/brain-tumor-mri-classifier`: the same Gradio app; `space/app.py` downloads
+  the model from the Hub at start-up (`MODEL_REVISION` pins a version).
+- **Chain:** push to `main` → `CI` → if it succeeds, `deploy-space` → assemble with
+  `build_space.sh` → upload (commit message has the Git SHA) → smoke test (wait until
+  RUNNING, classify one example, check 3 classes and probabilities summing to 1).
+- **Rollback:** model → `gh workflow run deploy-space -f model_revision=<hub sha>`;
+  code → `gh workflow run deploy-space -f ref=<git sha>` or `git revert` on `main`.
+
+### 14.4 Docker
 `python:3.11-slim`, CPU-only PyTorch, only inference dependencies (no DVC / MLflow /
 Optuna), runs as a non-root user, health check on `/health`, model mounted as a volume:
 `docker run -p 8000:8000 -v $(pwd)/models:/app/models brain-tumor-api`. Image 2.6 GB
@@ -422,7 +434,7 @@ Optuna), runs as a non-root user, health check on `/health`, model mounted as a 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 make install-dev                 # package, dev tools, API/demo deps, git hooks
-make test                        # 39 tests, synthetic data
+make test                        # 58 tests, synthetic data
 dvc repro                        # data: download → validate (~10 min on a laptop)
 make baseline                    # majority-class reference
 # training: on Colab (notebooks/02_colab_runner.ipynb, T4 GPU), or with a GPU:
@@ -507,6 +519,11 @@ memory-bound steps and more layers; at batch size 1 on GPU this costs time.
 **What does DVC bring over Git?** Git cannot store 1 GB of data; DVC stores data
 elsewhere and puts small md5 pointers in Git (`dvc.lock`), plus a pipeline that only
 re-runs changed stages.
+
+**How is the model deployed?** Continuous deployment: after CI passes on `main`, a
+GitHub Actions job rebuilds the Hugging Face Space from that commit and smoke-tests it; the
+model itself is versioned on the Hugging Face Hub, so code and model can be rolled back
+separately.
 
 **What does MLflow bring?** Every run's parameters, metrics, artifacts, git commit and
 data version in one searchable place; comparison across 34 runs; model registry.

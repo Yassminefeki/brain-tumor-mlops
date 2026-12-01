@@ -2,5 +2,5 @@
 fastapi>=0.110
 uvicorn[standard]>=0.29
 python-multipart>=0.0.9
-gradio>=5.0
+gradio==6.32.0  # same version as sdk_version in space/README.md
 pillow>=10.0

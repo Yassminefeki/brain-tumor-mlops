@@ -4,7 +4,7 @@ Run::
 
     MODEL_CHECKPOINT=models/best.pt python -m api.gradio_app
 
-Deployable as-is to a Hugging Face Space (add the checkpoint to the Space).
+Deployed to a Hugging Face Space through ``space/app.py`` (see README, Deployment).
 """
 
 from __future__ import annotations
@@ -19,13 +19,22 @@ from brain_tumor.inference import Predictor, load_image_bytes
 predictor = Predictor(os.environ.get("MODEL_CHECKPOINT", "models/best.pt"))
 
 # One test-set slice per class (patient-level split: never seen in training), shown as
-# clickable examples when the dataset is available locally (not in the Docker image).
+# clickable examples. Looked up relative to the working directory: first the local dataset
+# (data/interim), then the copies shipped with the Hugging Face Space (examples/). No
+# examples in the Docker image.
 EXAMPLE_IDS = {"meningioma": 132, "glioma": 2879, "pituitary": 1217}
-EXAMPLES = [
-    [path]
-    for path in (os.path.join("data", "interim", f"{i}.mat") for i in EXAMPLE_IDS.values())
-    if os.path.exists(path)
-] or None
+EXAMPLE_DIRS = (os.path.join("data", "interim"), "examples")
+
+
+def find_examples() -> list[list[str]] | None:
+    for folder in EXAMPLE_DIRS:
+        paths = [os.path.join(folder, f"{i}.mat") for i in EXAMPLE_IDS.values()]
+        if all(os.path.exists(p) for p in paths):
+            return [[p] for p in paths]
+    return None
+
+
+EXAMPLES = find_examples()
 
 
 def analyse(path: str) -> tuple[dict[str, float], np.ndarray]:
@@ -48,7 +57,7 @@ demo = gr.Interface(
     description=f"Model: {predictor.model_name}. Classes: meningioma, glioma, pituitary tumour. "
     "Educational project — not a medical diagnosis.",
     examples=EXAMPLES,
-    example_labels=list(EXAMPLE_IDS) if EXAMPLES and len(EXAMPLES) == len(EXAMPLE_IDS) else None,
+    example_labels=list(EXAMPLE_IDS) if EXAMPLES else None,
     cache_examples=False,
     flagging_mode="never",
 )
