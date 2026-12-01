@@ -1,5 +1,6 @@
-# Continuous deployment: after a successful "CI" run on main, rebuild the Hugging Face Space
-# from that exact commit, then smoke-test it. Also runnable by hand (Actions → deploy-space →
+# Continuous deployment: after a successful "CI" run on main, rebuild the static Hugging Face
+# Space (in-browser demo: the model runs with ONNX Runtime Web, so the Space is free) from that
+# exact commit, then smoke-test it. Also runnable by hand (Actions → deploy-space →
 # Run workflow), e.g. to roll back the code (ref) or pin an older model (model_revision).
 #
 # Needs the repository secret HF_TOKEN (Hugging Face token with write access).
@@ -59,8 +60,13 @@ jobs:
         with:
           python-version: "3.11"
 
+      # The smoke test runs the page's preprocessing (space/preprocess.js) with Node.js.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
       - name: Install the deployment tools
-        run: pip install huggingface_hub==2.5.0 gradio_client==2.7.2
+        run: pip install huggingface_hub==2.5.0 onnxruntime==1.23.2 numpy h5py
 
       - name: Assemble the Space
         run: bash scripts/build_space.sh
@@ -69,7 +75,7 @@ jobs:
         id: deploy
         run: python scripts/deploy_space.py deploy --sha "$(git rev-parse HEAD)"
 
-      - name: Smoke test (wait for the build, classify one example)
+      - name: Smoke test (new version served, page + config, deployed model on one example)
         run: >-
           python scripts/deploy_space.py smoke-test
           --expected-sha "${{ steps.deploy.outputs.space_commit }}"
