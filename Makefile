@@ -2,8 +2,10 @@
 .DEFAULT_GOAL := help
 PYTHON ?= python
 MODEL ?= custom_cnn
+HF_MODEL_REPO ?= yesm1f/brain-tumor-resnet18
+HF_SPACE_ID ?= yesm1f/brain-tumor-mri-classifier
 
-.PHONY: help install install-dev data validate test lint format train tune baseline evaluate api demo docker clean
+.PHONY: help install install-dev data validate test lint format train tune baseline evaluate api demo docker push-model space deploy-space clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -25,12 +27,12 @@ test: ## Run the unit tests
 	$(PYTHON) -m pytest
 
 lint: ## Check code style
-	ruff check src tests api
-	ruff format --check src tests api
+	ruff check src tests api scripts space
+	ruff format --check src tests api scripts space
 
 format: ## Auto-format code
-	ruff check --fix src tests api
-	ruff format src tests api
+	ruff check --fix src tests api scripts space
+	ruff format src tests api scripts space
 
 baseline: ## Majority-class baseline on the test set
 	$(PYTHON) -m brain_tumor.baseline
@@ -52,6 +54,16 @@ demo: ## Start the Gradio demo on :7860
 
 docker: ## Build the inference Docker image
 	docker build -t brain-tumor-api .
+
+push-model: ## Version models/best.pt + model card on the Hub (needs HF_TOKEN)
+	$(PYTHON) scripts/push_model_to_hub.py --repo-id $(HF_MODEL_REPO)
+
+space: ## Assemble the Hugging Face Space in build/space
+	bash scripts/build_space.sh
+
+deploy-space: space ## Upload build/space by hand + smoke test (CD does this; needs HF_TOKEN)
+	HF_SPACE_ID=$(HF_SPACE_ID) MODEL_REPO_ID=$(HF_MODEL_REPO) $(PYTHON) scripts/deploy_space.py deploy --sha "$$(git rev-parse HEAD)"
+	HF_SPACE_ID=$(HF_SPACE_ID) $(PYTHON) scripts/deploy_space.py smoke-test
 
 clean: ## Remove caches (keeps data and models)
 	rm -rf .pytest_cache .ruff_cache build dist *.egg-info
