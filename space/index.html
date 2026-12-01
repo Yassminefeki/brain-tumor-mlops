@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Brain tumour MRI classifier</title>
+    <meta
+      name="description"
+      content="ResNet-18 classifies a brain MRI slice into meningioma, glioma or pituitary tumour, with Grad-CAM. Runs in your browser."
+    />
+    <link rel="stylesheet" href="style.css" />
+    <!-- ONNX Runtime Web (MIT), pinned; the model runs locally in the browser (WebAssembly). -->
+    <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/ort.min.js"></script>
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1>Brain tumour MRI classifier</h1>
+      <p class="lead">
+        One T1-weighted contrast-enhanced slice → meningioma, glioma or pituitary tumour, and a
+        Grad-CAM heat map of where the network looked.
+      </p>
+      <p class="disclaimer" role="note">
+        <strong>Educational project, not a medical device.</strong> Predictions are not a
+        medical diagnosis. Do not upload identifiable patient images.
+      </p>
+    </header>
+
+    <main>
+      <section class="panel" aria-labelledby="input-title">
+        <h2 id="input-title">MRI slice</h2>
+        <label class="drop" id="drop">
+          <input type="file" id="file" accept=".mat,.png,.jpg,.jpeg" />
+          <span class="drop-main">Drop a file here or click to choose</span>
+          <span class="drop-sub">.mat from the Figshare dataset, .png or .jpg</span>
+        </label>
+        <div class="examples">
+          <span>Examples from the test set:</span>
+          <button type="button" data-example="132">meningioma</button>
+          <button type="button" data-example="2879">glioma</button>
+          <button type="button" data-example="1217">pituitary</button>
+        </div>
+        <p class="privacy">Your file never leaves your computer: the model runs in this page.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="result-title" aria-live="polite">
+        <h2 id="result-title">Prediction</h2>
+        <p id="status" class="status">Loading the model…</p>
+        <div id="result" hidden>
+          <p class="prediction"><span id="label"></span> <span id="confidence"></span></p>
+          <ul id="bars" class="bars"></ul>
+          <div class="images">
+            <figure>
+              <canvas id="input-canvas" width="224" height="224"></canvas>
+              <figcaption>Model input (224 × 224)</figcaption>
+            </figure>
+            <figure>
+              <canvas id="cam-canvas" width="224" height="224"></canvas>
+              <figcaption>Grad-CAM (where the model looks)</figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <p id="model-info">Model: loading…</p>
+      <p>
+        Code, training pipeline and results:
+        <a href="https://github.com/Yassminefeki/brain-tumor-mlops">Yassminefeki/brain-tumor-mlops</a>.
+        Examples: Cheng, figshare 2017 (CC BY 4.0).
+      </p>
+    </footer>
+  </body>
+</html>
