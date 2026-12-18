@@ -9,7 +9,7 @@
 |---|---|
 | **Task** | 3-class classification of a single MRI slice: meningioma / glioma / pituitary tumour |
 | **Architectures compared** | Custom CNN (2.39 M params), ResNet-18, EfficientNet-B0 (+ optional ResNet-50, DenseNet-121) |
-| **Selected model** | ResNet-18, two-stage fine-tuning from ImageNet (11.2 M params); run `resnet18-aug-20261127-202800` (best epoch 16), served as `models/best.pt`. Chosen on validation macro-F1 (0.957) among the ResNet-18 runs; the second run `resnet18-final-20261127-210836` (validation 0.950) is the one registered as `brain-tumor-classifier` version 1 |
+| **Selected model** | ResNet-18, two-stage fine-tuning from ImageNet (11.2 M params); run `resnet18-aug-20261127-202800` (best epoch 16), served as `models/best.pt`. Chosen on validation macro-F1 (0.957) among the ResNet-18 runs; the second run `resnet18-final-20261127-210836` (validation 0.950) is the one registered as `brain-tumor-classifier` version 1 in the MLflow registry of the Colab run (`mlflow.db`; the DagsHub copy holds the runs, not the registry) |
 | **Framework** | PyTorch, torchvision |
 | **Input** | one grayscale slice, any size; clipped to 0.5–99.5 percentiles, scaled to [0, 1], resized to 224 × 224 |
 | **Output** | probabilities for the 3 classes |

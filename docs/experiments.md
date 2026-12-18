@@ -26,8 +26,10 @@ patient-level split unless stated, and are compared on the same test set.
 
 ## Run naming
 
-`<model>-<variant>-<initials>`, e.g. `resnet18-aug-ys`, `custom_cnn-noaug-ab`.
-`train.py` builds a default name from the model, augmentation, split and fold.
+`train.py` builds a default name from the model, augmentation, split and fold:
+`custom_cnn-noaug`, `resnet18-aug`, `resnet18-aug-image_split`, `resnet18-aug-fold0`.
+`--run-name` sets another (`custom_cnn-tuned`, `resnet18-final`); the output folder adds a
+timestamp (`models/resnet18/resnet18-aug-20261127-202800/`).
 
 ## Reporting results
 

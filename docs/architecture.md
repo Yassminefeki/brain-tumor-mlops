@@ -50,11 +50,13 @@ flowchart TB
 | Data (`data/`) | ✔ DVC cache | ✘ | ✔ DVC storage | `dvc pull` per session | 3 example slices in the Space |
 | Experiments, metrics, checkpoints | via browser | ✘ | ✔ MLflow server | logs to MLflow | ✘ |
 | Served model (`models/best.pt`) | ✔ | ✘ (too large, not versioned in Git) | ✘ | produced here | ✔ **model repo, versioned** (`best.pt` + `model.onnx`, one Hub commit per upload) |
-| Tuned hyperparameters (`configs/best_params/`) | ✔ | ✔ | ✔ mirror | pushed back with a token | ✘ |
+| Tuned hyperparameters (`configs/best_params/`) | ✔ | ✔ | ✔ mirror | pushed to a branch with a token, merged by PR | ✘ |
 | Secrets | `.env`, `.dvc/config.local` (ignored) | Actions secret `HF_TOKEN` | token issuer | Colab secrets | token issuer |
 
-Colab is **stateless**: nothing important is stored there. Code comes from GitHub, data
-from DagsHub (DVC), and results go to DagsHub (MLflow).
+Colab is **stateless**: nothing important is stored there. Code comes from GitHub; with the
+DagsHub secrets, data comes from DagsHub (DVC) and runs go to DagsHub (MLflow); without them,
+the data is rebuilt from Figshare (`dvc repro`) and the notebook copies checkpoints, reports
+and `mlflow.db` to Google Drive. The served model is versioned on the Hugging Face Hub.
 
 ## 3. How the pieces communicate
 

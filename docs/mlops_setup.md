@@ -1,7 +1,12 @@
 # MLOps setup — step by step
 
-One-time setup for the team, then the daily workflow. Replace `<user>` with your
-GitHub/DagsHub username.
+One-time setup for the team, then the daily workflow. The project's accounts:
+
+| Service | Address |
+|---|---|
+| GitHub (code, CI/CD) | [github.com/Yassminefeki/brain-tumor-mlops](https://github.com/Yassminefeki/brain-tumor-mlops) |
+| DagsHub (DVC data + MLflow runs) | [dagshub.com/Yassminefeki/brain-tumor-mlops](https://dagshub.com/Yassminefeki/brain-tumor-mlops) |
+| Hugging Face (model + demo) | [yesm1f/brain-tumor-resnet18](https://huggingface.co/yesm1f/brain-tumor-resnet18), [yesm1f/brain-tumor-mri-classifier](https://huggingface.co/spaces/yesm1f/brain-tumor-mri-classifier) |
 
 ## 1. Local environment
 
@@ -20,16 +25,16 @@ hooks, runs the tests and makes the first commit. It is safe to re-run.
 
 ## 2. Git and GitHub
 
-The bootstrap script already created the repository and the first commit:
-
-```bash
-git remote add origin https://github.com/<user>/brain-tumor-mlops.git
-git push -u origin main
-```
+The repository is public: [github.com/Yassminefeki/brain-tumor-mlops](https://github.com/Yassminefeki/brain-tumor-mlops).
+A teammate clones it (`git clone https://github.com/Yassminefeki/brain-tumor-mlops.git`) and
+runs `bash scripts/bootstrap.sh`, which skips the steps already done.
 
 On GitHub:
 
-- *Settings → Branches → Add rule* for `main`: require a pull request and the **CI** checks.
+- `main` is protected by the ruleset **protect-main** (*Settings → Rules → Rulesets*): pull
+  request required, no force push, no deletion. Recommended: also tick *Require status checks
+  to pass* with `lint`, `test` and `validate-pipeline`, so a red CI cannot be merged.
+- Secret `HF_TOKEN` (*Settings → Secrets and variables → Actions*) for the deployment.
 - Invite your teammate as a collaborator.
 
 ## 3. DagsHub (DVC storage + MLflow server)
@@ -91,12 +96,14 @@ versioned on the Hugging Face Hub. View: [dagshub.com/Yassminefeki/brain-tumor-m
 1. Open `notebooks/02_colab_runner.ipynb` from GitHub in Colab
    (*File → Open notebook → GitHub*).
 2. Add secrets (key icon, enable *Notebook access*):
-   - `GITHUB_TOKEN`: **required while the repository is private** (cloning), also used to push
-     tuned parameters. A fine-grained token with *contents: read and write* on this repository only.
+   - `GITHUB_TOKEN`: optional (the repository is public, so cloning needs none). Used only to
+     push tuned parameters, to the branch `exp/tuned-params` (`main` is protected); then open a
+     pull request. A fine-grained token with *contents: read and write* on this repository only.
    - `DAGSHUB_USER`, `DAGSHUB_TOKEN`: optional. With them, data comes from `dvc pull` and runs
      go to the DagsHub MLflow server. Without them, the notebook rebuilds the data with
      `dvc repro` (same version, guaranteed by `dvc.lock`) and logs to a local `mlflow.db`.
-3. *Runtime → Change runtime type → GPU*, then run the cells.
+3. *Runtime → Change runtime type → GPU*, then run the cells in order (sections 5 and 6,
+   Optuna and cross-validation, are optional and take about 25 minutes more).
 4. The last section copies `models/`, `reports/`, `configs/` and `mlflow.db` to
    `MyDrive/brain-tumor-mlops-results/`. Copy `models/best.pt` into the local `models/`
    folder to serve it with `make api` / `make demo` / Docker.
