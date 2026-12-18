@@ -65,7 +65,7 @@ brain-tumor-mlops/
 ├── api/main.py            FastAPI service    api/gradio_app.py  Gradio demo
 ├── notebooks/             01 EDA · 02 Colab runner (template) · 03 results analysis
 │                          runs/ = executed Colab run with all training logs
-├── tests/                 69 pytest tests on synthetic data (no download, no network)
+├── tests/                 72 pytest tests on synthetic data (no download, no network)
 ├── reports/               data_validation.json, baseline.json, comparison.csv/.md, figures/
 ├── configs/best_params/   Optuna results (custom_cnn.yaml)
 ├── docs/                  architecture, data pipeline, models, training, experiments,
@@ -364,7 +364,7 @@ model is registered as `brain-tumor-classifier`. Backend: DagsHub server, or a l
 SQLite file `mlflow.db` (what we used; 34 runs). View: `mlflow ui --backend-store-uri sqlite:///mlflow.db`.
 
 ### 13.4 Code quality and CI
-- **69 tests** (pytest; 30 of them for the Hugging Face deployment: ONNX export, browser
+- **72 tests** (pytest; 30 of them for the Hugging Face deployment: ONNX export, browser
   preprocessing compared with Python through Node.js, scripts with the Hub mocked) on a
   **synthetic dataset** written in the exact `.mat` format (blobs
   whose position depends on the class): config parsing and overrides; data (orientation of
@@ -442,7 +442,7 @@ Optuna), runs as a non-root user, health check on `/health`, model mounted as a 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 make install-dev                 # package, dev tools, API/demo deps, git hooks
-make test                        # 69 tests, synthetic data
+make test                        # 72 tests, synthetic data
 dvc repro                        # data: download → validate (~10 min on a laptop)
 make baseline                    # majority-class reference
 # training: on Colab (notebooks/02_colab_runner.ipynb, T4 GPU), or with a GPU:
