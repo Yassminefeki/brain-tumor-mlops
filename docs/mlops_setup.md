@@ -34,45 +34,57 @@ On GitHub:
 
 ## 3. DagsHub (DVC storage + MLflow server)
 
+Repository: [dagshub.com/Yassminefeki/brain-tumor-mlops](https://dagshub.com/Yassminefeki/brain-tumor-mlops) (connected to GitHub).
+
 1. Sign in to [dagshub.com](https://dagshub.com) with GitHub.
 2. *Create → New Repository → Connect a repository → GitHub* and pick `brain-tumor-mlops`.
    DagsHub mirrors the code automatically.
-3. *User settings → Tokens*: create a token. Put it in `.env` (copy of `.env.example`).
-4. Note the two URLs shown under the repository's **Remote** button:
-   - DVC: `https://dagshub.com/<user>/brain-tumor-mlops.dvc`
-   - MLflow: `https://dagshub.com/<user>/brain-tumor-mlops.mlflow`
+3. *User settings → Tokens*: copy the default token (or create one). It is the password for
+   both DVC and MLflow. Never commit it: it goes in `.env` and `.dvc/config.local`, both
+   git-ignored.
+4. The two endpoints (also under the repository's **Remote** button):
+   - DVC: `https://dagshub.com/Yassminefeki/brain-tumor-mlops.dvc`
+   - MLflow: `https://dagshub.com/Yassminefeki/brain-tumor-mlops.mlflow`
 
 ## 4. DVC
 
-```bash
-dvc remote add -d origin https://dagshub.com/<user>/brain-tumor-mlops.dvc
-# credentials stay local (.dvc/config.local is git-ignored)
-dvc remote modify origin --local auth basic
-dvc remote modify origin --local user <user>
-dvc remote modify origin --local password <dagshub-token>
-git add .dvc/config .dvcignore
-git commit -m "chore: configure DVC remote"
+The remote is already in `.dvc/config` (`dvc remote add -d origin https://dagshub.com/Yassminefeki/brain-tumor-mlops.dvc`).
+Each person adds their own credentials, kept in `.dvc/config.local` (git-ignored); `read -s`
+keeps the token out of the shell history:
 
-dvc repro                  # builds the dataset (~1 GB download, a few minutes)
-git add dvc.lock
-git commit -m "data: first version of the dataset"
-dvc push                   # upload data to DagsHub
-git push
+```bash
+source .venv/bin/activate
+read -s DAGSHUB_TOKEN && export DAGSHUB_TOKEN
+dvc remote modify origin --local auth basic
+dvc remote modify origin --local user <dagshub-user>
+dvc remote modify origin --local password "$DAGSHUB_TOKEN"
+
+dvc push                   # upload the dataset (2.3 GB: raw zips, .mat files, arrays); re-run to resume
+dvc status --cloud         # "Cache and remote 'origin' are in sync"
+dvc pull                   # (teammates) download the exact version in dvc.lock
 ```
+
+`dvc repro` rebuilds the same data from Figshare without DagsHub (`dvc.lock` checks the md5).
 
 ## 5. MLflow
 
-Fill in `.env`:
+Fill in `.env` to log new runs on DagsHub:
 
 ```bash
-MLFLOW_TRACKING_URI=https://dagshub.com/<user>/brain-tumor-mlops.mlflow
-MLFLOW_TRACKING_USERNAME=<user>
+MLFLOW_TRACKING_URI=https://dagshub.com/Yassminefeki/brain-tumor-mlops.mlflow
+MLFLOW_TRACKING_USERNAME=<dagshub-user>
 MLFLOW_TRACKING_PASSWORD=<dagshub-token>
 ```
 
 `brain_tumor.tracking.setup_mlflow` loads `.env` automatically. Without these variables,
 runs go to a local SQLite file (`mlflow.db`); view them with
 `mlflow ui --backend-store-uri sqlite:///mlflow.db`.
+
+The Colab runs (34, in `mlflow.db` from Google Drive) are copied to DagsHub once with
+`make migrate-mlflow` (credentials from the environment): parameters, tags, statuses and every
+metric's full history, Optuna trials under their parent run. Re-running skips the runs already
+copied. Artifacts (plots, checkpoints) stay on Google Drive and in `models/`; the served model is
+versioned on the Hugging Face Hub. View: [dagshub.com/Yassminefeki/brain-tumor-mlops/experiments](https://dagshub.com/Yassminefeki/brain-tumor-mlops/experiments).
 
 ## 6. Google Colab
 

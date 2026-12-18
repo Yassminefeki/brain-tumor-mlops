@@ -7,6 +7,18 @@ and the project uses [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- DagsHub: DVC remote `origin` = `https://dagshub.com/Yassminefeki/brain-tumor-mlops.dvc` (credentials per person in the git-ignored
+  `.dvc/config.local`); `scripts/migrate_mlflow.py` (`make migrate-mlflow`) copies the MLflow
+  runs of `mlflow.db` (parameters, tags, statuses, full metric histories, parent runs) to
+  DagsHub's MLflow server, idempotently; 3 tests (72 in total).
+
+### Changed
+- `Makefile` uses `.venv/bin/python` when it exists and runs ruff, dvc, uvicorn and pre-commit
+  through it, so `make` works without activating the environment.
+- README: the repository is public (Colab needs no token to clone); DagsHub links.
+
+
+### Added
 - Continuous deployment to Hugging Face: the `deploy-space` workflow runs after a successful
   `CI` on `main` (or by hand), checks that the model is on the Hub, assembles the Space
   (`scripts/build_space.sh`), writes its `config.json` (model repo and revision), uploads it

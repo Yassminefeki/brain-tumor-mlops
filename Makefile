@@ -1,11 +1,13 @@
 # Shortcuts for the most common tasks. Run `make help` to list them.
 .DEFAULT_GOAL := help
-PYTHON ?= python
+# The project's virtual environment when it exists, so `make` works without activating it.
+PYTHON ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 MODEL ?= custom_cnn
 HF_MODEL_REPO ?= yesm1f/brain-tumor-resnet18
 HF_SPACE_ID ?= yesm1f/brain-tumor-mri-classifier
+DAGSHUB_REPO ?= https://dagshub.com/Yassminefeki/brain-tumor-mlops
 
-.PHONY: help install install-dev data validate test lint format train tune baseline evaluate api demo docker onnx push-model space deploy-space clean
+.PHONY: help install install-dev data validate test lint format train tune baseline evaluate api demo docker onnx push-model space deploy-space migrate-mlflow clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-12s\033[0m %s\n", $$1, $$2}'
@@ -15,24 +17,24 @@ install: ## Install the package and runtime dependencies
 
 install-dev: ## Install dev tools, serving deps (API, Gradio) and git hooks
 	$(PYTHON) -m pip install -e . -r requirements-dev.txt -r requirements-api.txt
-	pre-commit install
+	$(PYTHON) -m pre_commit install
 
 data: ## Run the full DVC data pipeline (download -> validate)
-	dvc repro
+	$(PYTHON) -m dvc repro
 
 validate: ## Re-run only the data validation stage
-	dvc repro validate
+	$(PYTHON) -m dvc repro validate
 
 test: ## Run the unit tests
 	$(PYTHON) -m pytest
 
 lint: ## Check code style
-	ruff check src tests api scripts space
-	ruff format --check src tests api scripts space
+	$(PYTHON) -m ruff check src tests api scripts space
+	$(PYTHON) -m ruff format --check src tests api scripts space
 
 format: ## Auto-format code
-	ruff check --fix src tests api scripts space
-	ruff format src tests api scripts space
+	$(PYTHON) -m ruff check --fix src tests api scripts space
+	$(PYTHON) -m ruff format src tests api scripts space
 
 baseline: ## Majority-class baseline on the test set
 	$(PYTHON) -m brain_tumor.baseline
@@ -47,7 +49,7 @@ evaluate: ## Evaluate a checkpoint, e.g. `make evaluate CKPT=models/custom_cnn/b
 	$(PYTHON) -m brain_tumor.evaluate --checkpoint $(CKPT)
 
 api: ## Start the FastAPI inference server on :8000
-	uvicorn api.main:app --host 0.0.0.0 --port 8000 --reload
+	$(PYTHON) -m uvicorn api.main:app --host 0.0.0.0 --port 8000 --reload
 
 demo: ## Start the Gradio demo on :7860
 	$(PYTHON) -m api.gradio_app
@@ -67,6 +69,9 @@ space: ## Assemble the Hugging Face Space in build/space
 deploy-space: space ## Upload build/space by hand + smoke test (CD does this; needs HF_TOKEN)
 	HF_SPACE_ID=$(HF_SPACE_ID) MODEL_REPO_ID=$(HF_MODEL_REPO) $(PYTHON) scripts/deploy_space.py deploy --sha "$$(git rev-parse HEAD)"
 	HF_SPACE_ID=$(HF_SPACE_ID) $(PYTHON) scripts/deploy_space.py smoke-test
+
+migrate-mlflow: ## Copy the runs of mlflow.db to DagsHub's MLflow (needs MLFLOW_TRACKING_* )
+	$(PYTHON) scripts/migrate_mlflow.py --source sqlite:///mlflow.db --target $(DAGSHUB_REPO).mlflow
 
 clean: ## Remove caches (keeps data and models)
 	rm -rf .pytest_cache .ruff_cache build dist *.egg-info

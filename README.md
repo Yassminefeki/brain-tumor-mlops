@@ -175,7 +175,8 @@ Either rebuild it from Figshare (≈ 1 GB download):
 dvc repro                 # download -> extract -> metadata -> preprocess -> split -> validate
 ```
 
-or download the exact version used by the team from the DVC remote:
+or download the exact version used by the team from the DVC remote on DagsHub
+([`dagshub.com/Yassminefeki/brain-tumor-mlops`](https://dagshub.com/Yassminefeki/brain-tumor-mlops); credentials: [MLOps setup](docs/mlops_setup.md#4-dvc)):
 
 ```bash
 dvc pull
@@ -192,14 +193,15 @@ python -m brain_tumor.train train.model=efficientnet_b0 train.batch_size=64
 
 Training needs a GPU: on a laptop CPU one epoch of the custom CNN takes 5–30 minutes. Use
 Google Colab: open [`notebooks/02_colab_runner.ipynb`](notebooks/02_colab_runner.ipynb), select a
-GPU runtime and add a `GITHUB_TOKEN` secret (the repository is private). It clones the repo, gets
+GPU runtime (a `GITHUB_TOKEN` secret is only needed to push tuned parameters back). It clones the repo, gets
 the data (`dvc pull` from DagsHub, or `dvc repro` from Figshare without DagsHub), runs the same
 commands and copies checkpoints, reports and `mlflow.db` to Google Drive. Copy the final
 `models/best.pt` back into `models/` to serve it locally.
 
 ### 4. Inspect results
 
-Open the MLflow UI on DagsHub (`https://dagshub.com/<user>/brain-tumor-mlops.mlflow`), or locally:
+Open the shared MLflow UI on DagsHub ([experiments](https://dagshub.com/Yassminefeki/brain-tumor-mlops/experiments), all the Colab runs),
+or the local copy:
 
 ```bash
 mlflow ui --backend-store-uri sqlite:///mlflow.db
@@ -217,7 +219,7 @@ make demo                                                     # http://localhost
 
 ```mermaid
 flowchart LR
-    A[git push / merge to main] --> B["CI workflow<br/>lint · 69 tests · dvc stage list"]
+    A[git push / merge to main] --> B["CI workflow<br/>lint · 72 tests · dvc stage list"]
     B -- success --> C["deploy-space workflow<br/>model on the Hub? → build_space.sh → upload"]
     B -- failure --> X[no deployment]
     C --> D["Static Hugging Face Space<br/>HTML + JS, free"]
@@ -306,6 +308,7 @@ Actions → **deploy-space** → *Run workflow*, or `make deploy-space` with `HF
 | `make api` / `make demo` / `make docker` | Serving |
 | `make push-model` | Version `models/best.pt`, its ONNX export and the model card on the Hub |
 | `make onnx` | Export `models/best.pt` to `models/model.onnx` (browser demo) |
+| `make migrate-mlflow` | Copy the runs of `mlflow.db` to the MLflow server on DagsHub |
 | `make space` / `make deploy-space` | Assemble the Space in `build/space` / deploy it by hand |
 
 Any setting of [`params.yaml`](params.yaml) can be overridden from the command line:
