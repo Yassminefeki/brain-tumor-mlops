@@ -33,17 +33,21 @@ result reproducible.
    ```
 
 5. **Open a pull request** to `main`. CI must pass and the other teammate reviews it.
+   `main` is protected (ruleset `protect-main`): no direct push, no force push, no
+   deletion, so every change goes through a pull request.
 
 ## Rules
 
 - **Logic lives in `src/brain_tumor/`.** Notebooks only call it; they are hard to review and merge.
 - **No hard-coded hyperparameters.** Use `params.yaml` or command-line overrides.
-- **Never commit data, weights or secrets.** Data goes through DVC, weights through MLflow,
+- **Never commit data, weights or secrets.** Data goes through DVC (DagsHub), run artifacts
+  through MLflow, the served model through the Hugging Face Hub (`make push-model`);
   tokens stay in `.env` / `.dvc/config.local` (both git-ignored).
 - **The test set is evaluated once per final run.** Model selection and tuning use the
   validation set only.
-- **MLflow naming:** one experiment per model (`brain-tumor/<model>`), runs named
-  `<model>-<variant>-<initials>`, e.g. `resnet18-aug-ys`.
+- **MLflow naming:** one experiment per model (`brain-tumor/<model>`). Runs get a default
+  name from the model, augmentation, split and fold (e.g. `resnet18-aug`,
+  `resnet18-aug-fold0`); give a final run its own with `--run-name` (`resnet18-final`).
 
 ## Adding a model
 

@@ -6,6 +6,15 @@ and the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Documentation aligned with the current setup: real GitHub / DagsHub / Hugging Face addresses
+  instead of placeholders, the `protect-main` ruleset, the public repository (Colab needs no
+  token to clone), default run names, where weights and runs live, and the MLflow registry
+  kept in the Colab `mlflow.db`.
+- The Colab runner pushes tuned parameters to the branch `exp/tuned-params` (with a link to open
+  a pull request) instead of `main`, which is protected.
+
+
 ### Added
 - DagsHub: DVC remote `origin` = `https://dagshub.com/Yassminefeki/brain-tumor-mlops.dvc` (credentials per person in the git-ignored
   `.dvc/config.local`); `scripts/migrate_mlflow.py` (`make migrate-mlflow`) copies the MLflow

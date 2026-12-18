@@ -38,7 +38,7 @@ Slices were acquired in axial, sagittal and coronal planes.
 ## How this project uses it
 
 The data is **not redistributed** in this repository: `dvc repro` downloads it from
-Figshare (checksums verified) or `dvc pull` fetches the team's copy from the private DVC
+Figshare (checksums verified) or `dvc pull` fetches the team's copy from the DVC
 remote. Masks are used only to check Grad-CAM, never as training input.
 
 ## Citation
